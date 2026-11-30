@@ -67,7 +67,7 @@ def run_headless_training(episodes=200):
 
             # 1. État et action avec masque d'action sécurisé & flood fill
             state = agent.get_state(head, food, segments, direction)
-            action = agent.get_action(state, head, segments, direction)
+            action = agent.get_action(state)
 
             if action == "up" and direction != "down":
                 direction = "up"
