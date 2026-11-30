@@ -331,7 +331,10 @@ function simulationStep() {
     // 1. Choix de l'action si IA (avec analyse spatiale & Flood Fill)
     if (gameMode === "ai") {
         stateKey = agent.getStateKey(head, food, segments, head.direction, obstacles);
-        action = agent.getAction(stateKey, head, segments, head.direction, obstacles);
+        // Q-Learning pur (comme la version Python) : sans le filet de sécurité Flood Fill,
+        // l'IA part de ~0 et on voit réellement la courbe d'apprentissage monter.
+        // Pour réactiver le filet : agent.getAction(stateKey, head, segments, head.direction, obstacles)
+        action = agent.getAction(stateKey);
 
         // Empêcher demi-tour immédiat
         if (action === "up" && head.direction !== "down") head.direction = "up";
@@ -464,27 +467,22 @@ function initChart() {
     chartInstance = new Chart(ctxChart, {
         type: "line",
         data: {
-            labels: [],
             datasets: [
                 {
                     label: "Score de la partie",
                     data: [],
                     borderColor: "#a2d149",
-                    backgroundColor: "rgba(162, 209, 73, 0.15)",
                     borderWidth: 1.5,
-                    pointRadius: 1,
-                    fill: false,
-                    tension: 0.1
+                    pointRadius: 0,
+                    fill: false
                 },
                 {
                     label: "Score moyen",
                     data: [],
-                    borderColor: "#2c5e1a",
-                    backgroundColor: "rgba(44, 94, 26, 0.2)",
+                    borderColor: "#388a34",
                     borderWidth: 2.5,
                     pointRadius: 0,
-                    fill: false,
-                    tension: 0.2
+                    fill: false
                 }
             ]
         },
@@ -492,22 +490,41 @@ function initChart() {
             responsive: true,
             maintainAspectRatio: false,
             animation: false,
+            parsing: false,       // données déjà au format {x, y} (requis par la décimation)
+            normalized: true,
+            interaction: { mode: "nearest", axis: "x", intersect: false },
             scales: {
                 x: {
-                    title: { display: true, text: "Évolutions (Parties)" },
+                    type: "linear",   // axe numérique : 0, 20, 40... comme matplotlib
+                    min: 0,
+                    title: { display: true, text: "Nombre d'évolutions (Parties)" },
+                    ticks: { precision: 0 },
                     grid: { color: "rgba(0,0,0,0.05)" }
                 },
                 y: {
                     title: { display: true, text: "Score" },
                     beginAtZero: true,
+                    suggestedMax: 200,   // l'axe démarre à 200 puis s'agrandit avec les scores
                     grid: { color: "rgba(0,0,0,0.05)" }
                 }
             },
             plugins: {
-                legend: { position: "top" }
+                legend: { position: "top", align: "start" },
+                title: { display: true, text: "Progression de l'IA Q-Learning" },
+                // Garde le graphique fluide quand il y a des milliers d'évolutions
+                decimation: { enabled: true, algorithm: "lttb", samples: 500 }
             }
         }
     });
+}
+
+// Arrondit un pas brut à une valeur "ronde" : 1, 2, 5, 10, 20, 50, 100...
+function niceStep(rawStep) {
+    if (rawStep <= 1) return 1;
+    const magnitude = Math.pow(10, Math.floor(Math.log10(rawStep)));
+    const residual = rawStep / magnitude;
+    const nice = residual <= 1 ? 1 : residual <= 2 ? 2 : residual <= 5 ? 5 : 10;
+    return nice * magnitude;
 }
 
 function updatePlot(currentScore, generation) {
@@ -518,23 +535,18 @@ function updatePlot(currentScore, generation) {
     const meanScore = Number((totalScore / plotScores.length).toFixed(1));
     plotMeanScores.push(meanScore);
 
-    // Limiter la taille du graphique pour la fluidité (dernières 100 parties)
-    const MAX_POINTS = 100;
-    let displayLabels = [];
-    let displayScores = [];
-    let displayMeans = [];
-
-    const startIdx = Math.max(0, plotScores.length - MAX_POINTS);
-    for (let i = startIdx; i < plotScores.length; i++) {
-        displayLabels.push(i + 1);
-        displayScores.push(plotScores[i]);
-        displayMeans.push(plotMeanScores[i]);
-    }
-
+    // Toutes les évolutions sont affichées depuis la partie 0 (comme matplotlib) :
+    // l'axe X s'étire au fur et à mesure au lieu de glisser.
+    // (On réassigne des tableaux complets : avec la décimation, dataset.data renvoie
+    // la version allégée, un push dessus perdrait des points.)
     if (chartInstance) {
-        chartInstance.data.labels = displayLabels;
-        chartInstance.data.datasets[0].data = displayScores;
-        chartInstance.data.datasets[1].data = displayMeans;
+        chartInstance.data.datasets[0].data = plotScores.map((y, x) => ({ x, y }));
+        chartInstance.data.datasets[1].data = plotMeanScores.map((y, x) => ({ x, y }));
+        // Axe des évolutions adaptatif : il s'arrête à la dernière partie et le pas
+        // des graduations grandit avec le nombre de parties (1, 2, 5, 10, 20, 50...)
+        const xScale = chartInstance.options.scales.x;
+        xScale.max = Math.max(1, plotScores.length - 1);
+        xScale.ticks.stepSize = niceStep(xScale.max / 8);   // ~6 à 8 graduations
         chartInstance.update();
     }
 
@@ -649,8 +661,25 @@ document.querySelectorAll(".d-pad-btn").forEach(btn => {
 
 // Boutons d'action
 btnPlayPause.addEventListener("click", togglePlayPause);
+// Remet toute la session à zéro : IA vierge, évolutions, score, high score et graphique
+function resetSession() {
+    agent.reset();
+    highScore = 0;
+    plotScores = [];
+    plotMeanScores = [];
+    totalScore = 0;
+    if (chartInstance) {
+        chartInstance.data.datasets[0].data = [];
+        chartInstance.data.datasets[1].data = [];
+        chartInstance.options.scales.x.max = undefined;
+        chartInstance.options.scales.x.ticks.stepSize = undefined;
+        chartInstance.update();
+    }
+    initGame(); // remet aussi le score à 0 et met à jour l'affichage
+}
+
 btnReset.addEventListener("click", () => {
-    initGame();
+    resetSession();
     if (!isRunning) draw();
 });
 
@@ -690,33 +719,6 @@ obstacleCountInput.addEventListener("change", initGame);
 updateTerrainControls();
 
 // --- INTERACTIONS AVEC L'API FLASK ---
-async function fetchModelFromServer() {
-    try {
-        const res = await fetch("/api/model");
-        if (res.ok) {
-            const data = await res.json();
-            agent.loadModel(data);
-            updateStatsDisplay();
-            console.log(`Modèle chargé : ${agent.generations} générations, ${Object.keys(agent.q_table).length} états.`);
-        }
-    } catch (err) {
-        console.warn("Impossible de charger le modèle depuis Flask, utilisation d'un modèle vierge:", err);
-    }
-}
-
-async function fetchHighScoreFromServer() {
-    try {
-        const res = await fetch("/api/highscore");
-        if (res.ok) {
-            const data = await res.json();
-            highScore = data.highscore || 0;
-            updateStatsDisplay();
-        }
-    } catch (err) {
-        console.warn("Erreur chargement highscore:", err);
-    }
-}
-
 async function saveModelToServer(showToast = true) {
     try {
         const payload = agent.exportModel();
@@ -752,18 +754,7 @@ async function resetModelOnServer() {
     try {
         const res = await fetch("/api/model/reset", { method: "POST" });
         if (res.ok) {
-            agent.reset();
-            plotScores = [];
-            plotMeanScores = [];
-            totalScore = 0;
-            if (chartInstance) {
-                chartInstance.data.labels = [];
-                chartInstance.data.datasets[0].data = [];
-                chartInstance.data.datasets[1].data = [];
-                chartInstance.update();
-            }
-            updateStatsDisplay();
-            initGame();
+            resetSession();
             alert("Mémoire réinitialisée à zéro !");
         }
     } catch (err) {
@@ -774,9 +765,9 @@ async function resetModelOnServer() {
 // --- DÉMARRAGE DE L'APPLICATION ---
 async function startApp() {
     initChart();
-    await fetchHighScoreFromServer();
-    await fetchModelFromServer();
-    initGame();
+    // À chaque rechargement : IA vierge, évolutions et high score remis à 0
+    // (on ne recharge plus le modèle ni le high score depuis le serveur)
+    resetSession();
     // Démarrage automatique
     togglePlayPause();
 }
