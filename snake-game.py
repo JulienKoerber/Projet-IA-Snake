@@ -45,8 +45,9 @@ wn.setup(width=600, height=600)
 wn.tracer(0)
 
 # --- INITIALISATION MATPLOTLIB (APRÈS TURTLE) ---
-plt.ion()  # Active le mode interactif pour le graphique en direct
-fig = plt.figure()
+if ACTIVER_IA:  # Inutile d'ouvrir une fenêtre de graphique vide en mode manuel
+    plt.ion()  # Active le mode interactif pour le graphique en direct
+    fig = plt.figure()
 
 # --- DESSIN DU DAMIER ---
 grid_pen = turtle.Turtle()
@@ -209,14 +210,26 @@ def update_score():
 update_score()
 
 # --- FONCTIONS DE DÉPLACEMENT ET CONTRÔLES ---
-def go_up():
-    if head.direction != "down": head.direction = "up"
-def go_down():
-    if head.direction != "up": head.direction = "down"
-def go_left():
-    if head.direction != "right": head.direction = "left"
-def go_right():
-    if head.direction != "left": head.direction = "right"
+DELTAS = {"up": (0, 20), "down": (0, -20), "left": (-20, 0), "right": (20, 0)}
+
+def leads_into_neck(direction):
+    """True si la direction ramène la tête sur le premier segment (demi-tour).
+    Plus fiable que comparer avec head.direction : marche au départ ("stop")
+    et quand deux touches sont pressées pendant le même tick."""
+    if not segments:
+        return False
+    dx, dy = DELTAS[direction]
+    return (abs(head.xcor() + dx - segments[0].xcor()) < 1
+            and abs(head.ycor() + dy - segments[0].ycor()) < 1)
+
+def set_direction(direction):
+    if not ACTIVER_IA and not leads_into_neck(direction):
+        head.direction = direction
+
+def go_up(): set_direction("up")
+def go_down(): set_direction("down")
+def go_left(): set_direction("left")
+def go_right(): set_direction("right")
 
 def move():
     if head.direction == "up": head.sety(head.ycor() + 20)
@@ -253,10 +266,9 @@ def update_plot(current_score, generation):
     
     plot_scores.append(current_score)
     total_score += current_score
-    if generation > 0:
-        mean_score = total_score / generation
-    else:
-        mean_score = 0
+    # Moyenne sur les parties de cette session (generation inclut les parties
+    # des sessions précédentes chargées depuis q_model.json)
+    mean_score = total_score / len(plot_scores)
     plot_mean_scores.append(mean_score)
     
     plt.clf()
@@ -315,6 +327,12 @@ while True:
         if action == "left" and head.direction != "right": head.direction = "left"
         if action == "right" and head.direction != "left": head.direction = "right"
 
+    # Serpent à l'arrêt (mode manuel, avant la première touche) : on attend,
+    # sinon le corps se replie sur la tête et provoque une collision immédiate.
+    if head.direction == "stop":
+        time.sleep(0.05)
+        continue
+
     # Déplacer le corps
     for index in range(len(segments) - 1, 0, -1):
         x = segments[index - 1].xcor()
@@ -372,6 +390,8 @@ while True:
         new_segment.shape("square")
         new_segment.color("#4caf50")
         new_segment.penup()
+        # Placé sur le dernier segment (sinon il apparaît une frame en (0, 0))
+        new_segment.goto(segments[-1].xcor(), segments[-1].ycor())
         segments.append(new_segment)
         
         bonus = 15 if POMME_MOBILE else 10

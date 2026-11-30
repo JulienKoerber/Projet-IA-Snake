@@ -28,6 +28,7 @@ const DEFAULT_OBSTACLE_COUNT = 10;
 
 // --- ÉTAT DU JEU ---
 let head = { x: 0, y: 0, direction: "stop" };
+let pendingDirection = null;
 let segments = [];
 let food = { x: 0, y: 100 };
 let obstacles = [];
@@ -47,6 +48,14 @@ const SPEEDS = {
     normal: 25,  // Normale : dynamique et réactive (40 pas/sec)
     fast: 8,     // Rapide : très fluide et rapide (120 pas/sec)
     turbo: 0     // Turbo : batching multi-pas (~400 pas/sec, équivalent Turtle delay=0.0)
+};
+
+// Vitesses jouables par un humain (les vitesses IA sont bien trop rapides)
+const HUMAN_SPEEDS = {
+    slow: 160,
+    normal: 110,
+    fast: 75,
+    turbo: 50
 };
 
 // Agent IA
@@ -97,6 +106,7 @@ function turtleToCanvas(x, y) {
 // --- INITIALISATION DU JEU ---
 function initGame() {
     head = { x: 0, y: 0, direction: "stop" };
+    pendingDirection = null;
     segments = [
         { x: 0, y: -20 },
         { x: 0, y: -40 }
@@ -313,6 +323,11 @@ function simulationStep() {
     let stateKey = null;
     let action = null;
 
+    if (gameMode === "human" && pendingDirection) {
+        head.direction = pendingDirection;
+        pendingDirection = null;
+    }
+
     // 1. Choix de l'action si IA (avec analyse spatiale & Flood Fill)
     if (gameMode === "ai") {
         stateKey = agent.getStateKey(head, food, segments, head.direction, obstacles);
@@ -324,6 +339,10 @@ function simulationStep() {
         if (action === "left" && head.direction !== "right") head.direction = "left";
         if (action === "right" && head.direction !== "left") head.direction = "right";
     }
+
+    // Serpent à l'arrêt (mode manuel, avant la première touche) : on ne fait rien,
+    // sinon le corps se replie sur la tête et provoque une collision immédiate.
+    if (head.direction === "stop") return;
 
     // Déplacement du corps
     for (let i = segments.length - 1; i > 0; i--) {
@@ -416,7 +435,7 @@ function simulationStep() {
 function step() {
     if (!isRunning) return;
 
-    if (speedMode === "turbo") {
+    if (speedMode === "turbo" && gameMode === "ai") {
         // En mode Turbo : batching de 5 pas par frame (comme le delay=0.0 de Turtle)
         const batchSize = 5;
         for (let i = 0; i < batchSize; i++) {
@@ -427,7 +446,8 @@ function step() {
     } else {
         simulationStep();
         draw();
-        const delay = SPEEDS[speedMode] !== undefined ? SPEEDS[speedMode] : 25;
+        const speeds = gameMode === "human" ? HUMAN_SPEEDS : SPEEDS;
+        const delay = speeds[speedMode] !== undefined ? speeds[speedMode] : 25;
         gameTimer = setTimeout(step, delay);
     }
 }
@@ -493,7 +513,9 @@ function initChart() {
 function updatePlot(currentScore, generation) {
     plotScores.push(currentScore);
     totalScore += currentScore;
-    const meanScore = generation > 0 ? (totalScore / generation).toFixed(1) : 0;
+    // Moyenne sur les parties de cette session (agent.generations inclut les parties
+    // des sessions précédentes chargées depuis le serveur, ce qui écrasait la moyenne vers 0)
+    const meanScore = Number((totalScore / plotScores.length).toFixed(1));
     plotMeanScores.push(meanScore);
 
     // Limiter la taille du graphique pour la fluidité (dernières 100 parties)
@@ -558,6 +580,7 @@ function setSpeed(newSpeed) {
 
 function setMode(newMode) {
     gameMode = newMode;
+    pendingDirection = null;
     document.querySelectorAll(".btn-mode").forEach(b => {
         b.classList.remove("active");
         if (b.dataset.mode === newMode) b.classList.add("active");
@@ -565,9 +588,27 @@ function setMode(newMode) {
     initGame();
 }
 
+function queueHumanDirection(direction) {
+    // On interdit la direction qui ramènerait la tête sur le cou (segments[0]).
+    // Plus fiable que de comparer avec head.direction : marche aussi au départ
+    // (direction "stop") et en cas de deux appuis rapides dans le même tick.
+    const deltas = { up: [0, CELL_SIZE], down: [0, -CELL_SIZE], left: [-CELL_SIZE, 0], right: [CELL_SIZE, 0] };
+    const [dx, dy] = deltas[direction];
+    const neck = segments[0];
+    if (neck && neck.x === head.x + dx && neck.y === head.y + dy) return;
+    pendingDirection = direction;
+}
+
 // Clavier : flèches, ZQSD / WASD, Espace (Turbo), P (Pause)
 window.addEventListener("keydown", (e) => {
     const k = e.key.toLowerCase();
+
+    // Empêcher les flèches de faire défiler la page (sauf dans un champ, ex. le slider d'obstacles)
+    const tag = e.target.tagName;
+    const inField = tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA";
+    if (!inField && ["arrowup", "arrowdown", "arrowleft", "arrowright"].includes(k)) {
+        e.preventDefault();
+    }
 
     // Turbo toggle avec Espace
     if (e.code === "Space") {
@@ -584,14 +625,14 @@ window.addEventListener("keydown", (e) => {
 
     // Direction (manuel ou humain)
     if (gameMode === "human") {
-        if ((k === "arrowup" || k === "z" || k === "w") && head.direction !== "down") {
-            head.direction = "up";
-        } else if ((k === "arrowdown" || k === "s") && head.direction !== "up") {
-            head.direction = "down";
-        } else if ((k === "arrowleft" || k === "q" || k === "a") && head.direction !== "right") {
-            head.direction = "left";
-        } else if ((k === "arrowright" || k === "d") && head.direction !== "left") {
-            head.direction = "right";
+        if (k === "arrowup" || k === "z" || k === "w") {
+            queueHumanDirection("up");
+        } else if (k === "arrowdown" || k === "s") {
+            queueHumanDirection("down");
+        } else if (k === "arrowleft" || k === "q" || k === "a") {
+            queueHumanDirection("left");
+        } else if (k === "arrowright" || k === "d") {
+            queueHumanDirection("right");
         }
     }
 });
@@ -601,10 +642,7 @@ document.querySelectorAll(".d-pad-btn").forEach(btn => {
     btn.addEventListener("click", () => {
         const dir = btn.dataset.dir;
         if (gameMode === "human") {
-            if (dir === "up" && head.direction !== "down") head.direction = "up";
-            if (dir === "down" && head.direction !== "up") head.direction = "down";
-            if (dir === "left" && head.direction !== "right") head.direction = "left";
-            if (dir === "right" && head.direction !== "left") head.direction = "right";
+            queueHumanDirection(dir);
         }
     });
 });
