@@ -12,6 +12,10 @@ ACTIVER_IA = True  # Mets sur False pour jouer toi-même au clavier
 VITESSE_IA = 0.05  # Vitesse d'observation. Appuie sur ESPACE en jeu pour passer à 0.0 (Vitesse max)
 RESET_IA = True    # True = Efface la mémoire et remet les évolutions à 0 au démarrage
 NB_OBSTACLES = 10  # Nombre d'obstacles aléatoires à chaque nouvelle partie
+POMME_MOBILE = True  # True = La pomme se déplace et tente d'esquiver le serpent
+FREQUENCE_POMME = 4  # La pomme bouge tous les N déplacements du serpent
+
+step_counter = 0  # Compteur de pas pour rythmer les déplacements de la pomme
 
 delay = VITESSE_IA if ACTIVER_IA else 0.1
 
@@ -96,7 +100,7 @@ for _ in range(2):
 food = turtle.Turtle()
 food.speed(0)
 food.shape("square")
-food.color("#e74c3c")
+food.color("#ff9800" if POMME_MOBILE else "#e74c3c")  # Orange si mobile, rouge si fixe
 food.penup()
 food.goto(0, 100)
 
@@ -133,6 +137,49 @@ def place_obstacles():
         obstacle_sprites.append(t)
 
 place_obstacles()
+
+# --- POMME (placement et déplacement) ---
+def is_cell_occupied(x, y, include_head=True):
+    """Vérifie si une case (x, y) est occupée par un obstacle ou le serpent."""
+    if (x, y) in obstacles:
+        return True
+    if include_head and head.distance(x, y) < 15:
+        return True
+    for seg in segments:
+        if seg.distance(x, y) < 15:
+            return True
+    return False
+
+def spawn_food():
+    """Place la pomme sur une case libre (hors obstacles et hors serpent)."""
+    while True:
+        x = random.randrange(-280, 281, 20)
+        y = random.randrange(-280, 281, 20)
+        if not is_cell_occupied(x, y):
+            food.goto(x, y)
+            return
+
+def move_food():
+    """Déplace la pomme d'une case : elle fuit si le serpent est proche,
+    sinon elle se déplace au hasard vers une case libre."""
+    fx, fy = round(food.xcor()), round(food.ycor())
+    hx, hy = round(head.xcor()), round(head.ycor())
+
+    valid_moves = []
+    for dx, dy in [(20, 0), (-20, 0), (0, 20), (0, -20)]:
+        nx, ny = fx + dx, fy + dy
+        # Rester dans la grille, éviter obstacles et corps du serpent
+        if -280 <= nx <= 280 and -280 <= ny <= 280 and not is_cell_occupied(nx, ny, include_head=False):
+            valid_moves.append((nx, ny))
+    if not valid_moves:
+        return
+
+    # Serpent à 3 cases ou moins (distance de Manhattan) : 70% de chance d'esquiver
+    if abs(fx - hx) + abs(fy - hy) <= 60 and random.random() < 0.7:
+        nx, ny = max(valid_moves, key=lambda p: abs(p[0] - hx) + abs(p[1] - hy))
+    else:
+        nx, ny = random.choice(valid_moves)
+    food.goto(nx, ny)
 
 # Affichage du score sur l'écran de jeu
 pen = turtle.Turtle()
@@ -215,7 +262,8 @@ def update_plot(current_score, generation):
 
 # --- RÉINITIALISATION ---
 def reset_game():
-    global score, delay
+    global score, delay, step_counter
+    step_counter = 0
     head.goto(0, 0)
     head.direction = "stop"
     
@@ -232,8 +280,9 @@ def reset_game():
         seg.goto(0, -20 * (len(segments) + 1))
         segments.append(seg)
         
-    # Nouveau terrain : on regénère des obstacles aléatoires
+    # Nouveau terrain : on regénère des obstacles aléatoires et on replace la pomme
     place_obstacles()
+    spawn_food()
     
     score = 0
     # Si un humain joue, on remet le delay à 0.1 pour réinitialiser la difficulté
@@ -283,7 +332,12 @@ while running:
     old_distance = head.distance(food)
 
     move()
-    
+    step_counter += 1
+
+    # Déplacement périodique de la pomme (uniquement si la partie a démarré)
+    if POMME_MOBILE and head.direction != "stop" and step_counter % FREQUENCE_POMME == 0:
+        move_food()
+
     # --- ON MESURE LA DISTANCE APRES AVOIR BOUGÉ ---
     new_distance = head.distance(food)
     
@@ -313,20 +367,17 @@ while running:
             reward = -10  # Grosse punition pour la mort
 
     # Manger la pomme
-    if head.distance(food) < 15:
-        # Apparition de la pomme sur un multiple de 20, jamais sur un obstacle
-        while True:
-            x = random.randrange(-280, 281, 20)
-            y = random.randrange(-280, 281, 20)
-            if (x, y) not in obstacles:
-                break
-        food.goto(x, y)
-        
+    if not game_over and head.distance(food) < 15:
+        # Nouvelle pomme sur une case libre (ni obstacle, ni serpent)
+        spawn_food()
+
         new_segment = turtle.Turtle()
         new_segment.speed(0)
         new_segment.shape("square")
         new_segment.color("#4caf50")
         new_segment.penup()
+        # Placé sur le dernier segment (sinon il apparaît une frame en (0, 0))
+        new_segment.goto(segments[-1].xcor(), segments[-1].ycor())
         segments.append(new_segment)
         
         score += 10
