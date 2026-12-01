@@ -1,8 +1,20 @@
 import os
 import json
-from flask import Flask, render_template, jsonify, request
+from flask import Flask, render_template, jsonify, request, url_for
 
 app = Flask(__name__)
+
+
+@app.context_processor
+def inject_static_versioned():
+    """static_v('css/style.css') -> /static/css/style.css?v=<date de modif>.
+    L'URL change à chaque modification du fichier : le navigateur et le cache
+    de PythonAnywhere ne peuvent plus servir une ancienne version du CSS/JS."""
+    def static_v(filename):
+        path = os.path.join(app.static_folder, filename)
+        version = int(os.path.getmtime(path)) if os.path.exists(path) else 0
+        return url_for("static", filename=filename, v=version)
+    return {"static_v": static_v}
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 MODEL_FILE = os.path.join(BASE_DIR, "q_model.json")
