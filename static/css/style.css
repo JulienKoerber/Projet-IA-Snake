@@ -41,13 +41,64 @@ body {
     margin: 0 auto;
 }
 
+/* Taille du plateau : 600px max, réduite pour que jeu + contrôles tiennent
+   dans la hauteur de l'écran (navbar + cadre + barre de boutons ≈ 190px) */
+:root {
+    --board-size: min(600px, calc(100vh - 190px), calc(100vw - 48px));
+}
+
 #snakeCanvas {
     display: block;
     border-radius: 6px;
     background-color: #aad751;
-    max-width: 100%;
-    height: auto;
+    width: var(--board-size);
+    height: var(--board-size);
     box-shadow: inset 0 0 10px rgba(0, 0, 0, 0.15);
+}
+
+/* Barre de boutons sous le plateau : même largeur que le plateau */
+.game-controls {
+    width: calc(var(--board-size) + 24px);
+    max-width: 100%;
+}
+
+/* Espacement unique utilisé partout : barre verte -> jeu, jeu -> paramètres,
+   partie haute -> courbe */
+:root {
+    --layout-gap: 24px;
+}
+
+/* Bloc centré dont la largeur = jeu + espace + paramètres.
+   La courbe (enfant du même bloc) prend donc exactement cette largeur. */
+.main-wrapper {
+    width: fit-content;
+    max-width: calc(100% - 2 * var(--layout-gap));
+    margin: var(--layout-gap) auto 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--layout-gap);
+}
+
+.top-section {
+    display: flex;
+    gap: var(--layout-gap);
+    align-items: flex-start;
+}
+
+.params-col {
+    width: 520px;
+}
+
+/* Écran étroit : paramètres sous le jeu */
+@media (max-width: 991.98px) {
+    .top-section {
+        flex-direction: column;
+        align-items: center;
+    }
+    .params-col {
+        width: 100%;
+        max-width: 624px;
+    }
 }
 
 .stat-card {
@@ -83,7 +134,15 @@ body {
     border-radius: 12px;
     padding: 1.25rem;
     box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
-    height: 280px;
+    /* La largeur vient du bloc parent (jeu + paramètres), jamais du canvas Chart.js :
+       sinon le graphique empêcherait la page de rétrécir au redimensionnement */
+    contain: inline-size;
+}
+
+/* Grand graphique : ~70% de la hauteur de l'écran (450px minimum) */
+.chart-wrapper {
+    position: relative;
+    height: max(450px, 70vh);
 }
 
 .btn-speed.active, .btn-mode.active {

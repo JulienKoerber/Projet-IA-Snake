@@ -463,6 +463,7 @@ function scheduleNextStep() {
 
 // --- GESTION DU GRAPHIQUE PROGRESSION (CHART.JS) ---
 function initChart() {
+    Chart.defaults.font.size = 13; // graphique en grand : textes plus lisibles
     const ctxChart = document.getElementById("progressChart").getContext("2d");
     chartInstance = new Chart(ctxChart, {
         type: "line",
@@ -509,8 +510,7 @@ function initChart() {
                 }
             },
             plugins: {
-                legend: { position: "top", align: "start" },
-                title: { display: true, text: "Progression de l'IA Q-Learning" },
+                legend: { position: "top", align: "start", labels: { font: { size: 14 } } },
                 // Garde le graphique fluide quand il y a des milliers d'évolutions
                 decimation: { enabled: true, algorithm: "lttb", samples: 500 }
             }
