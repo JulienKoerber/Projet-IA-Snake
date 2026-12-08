@@ -678,10 +678,10 @@ function resetSession() {
     initGame(); // remet aussi le score à 0 et met à jour l'affichage
 }
 
-btnReset.addEventListener("click", () => {
-    resetSession();
-    if (!isRunning) draw();
-});
+// "Rejouer" relance seulement une nouvelle partie : l'apprentissage de l'IA,
+// le high score et le graphique sont conservés. Pour tout effacer, utiliser
+// le bouton "Réinitialiser l'IA" (qui demande confirmation).
+btnReset.addEventListener("click", initGame);
 
 btnSave.addEventListener("click", () => saveModelToServer(true));
 btnResetModel.addEventListener("click", resetModelOnServer);
@@ -765,9 +765,19 @@ async function resetModelOnServer() {
 // --- DÉMARRAGE DE L'APPLICATION ---
 async function startApp() {
     initChart();
-    // À chaque rechargement : IA vierge, évolutions et high score remis à 0
-    // (on ne recharge plus le modèle ni le high score depuis le serveur)
     resetSession();
+    // Recharge le modèle sauvegardé sur le serveur (q_model.json) pour reprendre
+    // l'apprentissage là où il en était. Sans ça, la sauvegarde automatique
+    // écraserait le bon modèle par une IA vierge au bout de quelques parties.
+    try {
+        const res = await fetch("/api/model");
+        if (res.ok) {
+            agent.loadModel(await res.json());
+        }
+    } catch (err) {
+        console.warn("Impossible de charger le modèle depuis le serveur :", err);
+    }
+    updateStatsDisplay();
     // Démarrage automatique
     togglePlayPause();
 }
