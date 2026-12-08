@@ -69,7 +69,6 @@ let chartInstance = null;
 
 // Timer de boucle
 let gameTimer = null;
-let autoSaveInterval = 10; // Sauvegarder sur le serveur toutes les 10 évolutions
 
 // Éléments du DOM
 const canvas = document.getElementById("snakeCanvas");
@@ -425,10 +424,8 @@ function simulationStep() {
     if (gameOver) {
         if (gameMode === "ai") {
             updatePlot(score, agent.generations);
-            // Sauvegarde automatique régulière vers le serveur Flask
-            if (agent.generations % autoSaveInterval === 0) {
-                saveModelToServer(false);
-            }
+            // Pas de sauvegarde automatique : q_model.json n'est modifié que par
+            // les boutons "Sauvegarder l'IA" et "Réinitialiser l'IA".
         }
         initGame();
     }
