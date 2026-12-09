@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Snake IA</title>
+    <title>Snake AI</title>
     <!-- Bootstrap 5 CSS -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <!-- Bootstrap Icons -->
@@ -12,17 +12,21 @@
     <link rel="stylesheet" href="{{ static_v('css/style.css') }}">
 </head>
 <body>
+    <!-- Textes : anglais par défaut dans ce fichier, traduits par static/js/i18n.js (attributs data-i18n) -->
 
     <!-- Barre de navigation -->
     <nav class="navbar navbar-dark">
         <div class="container-fluid px-4">
             <span class="navbar-brand mb-0 h1">
-                🐍 <span>Snake IA</span>
+                🐍 <span data-i18n="brand">Snake AI</span>
                 <span class="badge bg-light text-dark fs-6 ms-2">Q-Learning</span>
             </span>
             <div class="d-flex align-items-center gap-2">
-                <span id="statusBadge" class="badge bg-secondary">Chargement...</span>
-                <span class="text-white-50 small d-none d-md-inline">ENSISA - Projet IA</span>
+                <button id="btnLang" type="button" class="btn btn-sm btn-outline-light" title="Passer en français">
+                    <i class="bi bi-translate me-1"></i><span data-i18n="lang.switch">Français</span>
+                </button>
+                <span id="statusBadge" class="badge bg-secondary">Loading...</span>
+                <span class="text-white-50 small d-none d-md-inline" data-i18n="nav.project">ENSISA - AI Project</span>
             </div>
         </div>
     </nav>
@@ -41,16 +45,17 @@
                 <!-- Contrôles sous le canvas -->
                 <div class="card game-controls mt-2 px-3 py-2">
                     <div class="row g-2 align-items-center">
-                        <div class="col-sm-6 d-flex gap-2">
+                        <div class="col-sm-auto d-flex gap-2">
+                            <!-- Libellé géré par game.js (Start / Pause / Resume) -->
                             <button id="btnPlayPause" class="btn btn-success flex-fill">
-                                <i class="bi bi-play-fill"></i> Démarrer
+                                <i class="bi bi-play-fill"></i> Start
                             </button>
                             <button id="btnReset" class="btn btn-outline-secondary">
-                                <i class="bi bi-arrow-counterclockwise"></i> Rejouer
+                                <i class="bi bi-arrow-counterclockwise"></i> <span data-i18n="btn.replay">Replay</span>
                             </button>
                         </div>
-                        <div class="col-sm-6 text-sm-end text-muted small">
-                            <kbd>Espace</kbd> = Turbo | <kbd>P</kbd> = Pause | <kbd>Flèches</kbd> / <kbd>ZQSD</kbd>
+                        <div class="col-sm text-sm-end text-muted small">
+                            <kbd data-i18n="key.space">Space</kbd> = Turbo | <kbd>P</kbd> = Pause | <kbd data-i18n="key.arrows">Arrows</kbd> / <kbd data-i18n="key.letters">WASD</kbd>
                         </div>
                     </div>
 
@@ -68,94 +73,135 @@
 
             <!-- Colonne de Droite : Tableau de bord & Paramètres -->
             <div class="params-col">
-                
+
                 <!-- Statistiques en direct -->
                 <div class="row g-3 mb-3">
                     <div class="col-6 col-sm-4">
                         <div class="stat-card">
-                            <div class="label">Score</div>
+                            <div class="label" data-i18n="stat.score">Score</div>
                             <div class="value" id="valScore">0</div>
                         </div>
                     </div>
                     <div class="col-6 col-sm-4">
                         <div class="stat-card">
-                            <div class="label">High Score</div>
+                            <div class="label" data-i18n="stat.highScore">High Score</div>
                             <div class="value" id="valHighScore">{{ highscore }}</div>
                         </div>
                     </div>
                     <div class="col-6 col-sm-4">
                         <div class="stat-card">
-                            <div class="label">Évolutions</div>
+                            <div class="label" data-i18n="stat.generations">Generations</div>
                             <div class="value" id="valGenerations">{{ generations }}</div>
                         </div>
                     </div>
                     <div class="col-6 col-sm-6">
                         <div class="stat-card">
-                            <div class="label">Exploration (Epsilon)</div>
+                            <div class="label" data-i18n="stat.epsilon">Exploration (Epsilon)</div>
                             <div class="value" id="valEpsilon">10.0%</div>
                         </div>
                     </div>
                     <div class="col-12 col-sm-6">
                         <div class="stat-card">
-                            <div class="label">États mémorisés (Q-Table)</div>
+                            <div class="label" data-i18n="stat.states">Stored states (Q-Table)</div>
                             <div class="value" id="valStatesCount">{{ q_table_size }}</div>
                         </div>
                     </div>
                 </div>
 
-                <!-- Panneau de Configuration -->
-                <div class="card p-3 mb-3">
-                    <h6 class="fw-bold mb-3"><i class="bi bi-sliders me-1"></i> Paramètres de simulation</h6>
-                    
+                <!-- Panneau de Configuration : sections séparées par un filet (styles .settings-*) -->
+                <div class="card settings-card">
+                    <h6 class="settings-title"><i class="bi bi-sliders" aria-hidden="true"></i> <span data-i18n="settings.title">Simulation settings</span></h6>
+
                     <!-- Mode de jeu -->
-                    <div class="mb-3">
-                        <label class="form-label small fw-semibold text-muted">Mode de jeu :</label>
-                        <div class="btn-group w-100" role="group">
-                            <button class="btn btn-outline-success btn-mode active" data-mode="ai">
-                                <i class="bi bi-cpu me-1"></i> IA Q-Learning
+                    <div class="settings-section">
+                        <div class="settings-label" id="modeLabel"><i class="bi bi-controller" aria-hidden="true"></i> <span data-i18n="settings.mode">Game mode</span></div>
+                        <div class="segmented" role="group" aria-labelledby="modeLabel">
+                            <button class="btn btn-mode active" data-mode="ai">
+                                <i class="bi bi-cpu" aria-hidden="true"></i> <span data-i18n="mode.ai">Q-Learning AI</span>
                             </button>
-                            <button class="btn btn-outline-success btn-mode" data-mode="human">
-                                <i class="bi bi-person me-1"></i> Joueur Manuel
+                            <button class="btn btn-mode" data-mode="human">
+                                <i class="bi bi-person" aria-hidden="true"></i> <span data-i18n="mode.human">Manual player</span>
                             </button>
                         </div>
                     </div>
 
+                    <!-- Hyperparamètres de l'IA : exploration (epsilon) et taux d'apprentissage (alpha).
+                         Fieldset désactivé en mode manuel (voir setMode dans game.js) -->
+                    <fieldset class="settings-section" id="learningSettings">
+                        <div class="settings-label">
+                            <i class="bi bi-mortarboard" aria-hidden="true"></i> <span data-i18n="settings.learning">Learning (Q-Learning)</span>
+                            <span class="ai-only-note" data-i18n="learning.aiOnly">AI mode only</span>
+                        </div>
+                        <div class="row g-2">
+                            <div class="col-sm-6">
+                                <div class="slider-tile">
+                                    <div class="slider-head">
+                                        <label for="epsilonInput" data-i18n="learning.epsilon">Exploration ε</label>
+                                        <span class="value-pill" id="epsilonValue">10.0%</span>
+                                    </div>
+                                    <input class="form-range" type="range" id="epsilonInput" min="0" max="1" step="0.01" value="0.1">
+                                </div>
+                            </div>
+                            <div class="col-sm-6">
+                                <div class="slider-tile">
+                                    <div class="slider-head">
+                                        <label for="alphaInput" data-i18n="learning.alpha">Learning rate α</label>
+                                        <span class="value-pill" id="alphaValue">0.10</span>
+                                    </div>
+                                    <input class="form-range" type="range" id="alphaInput" min="0" max="1" step="0.01" value="0.1">
+                                </div>
+                            </div>
+                        </div>
+                        <div class="form-check form-switch mt-2 mb-0">
+                            <input class="form-check-input" type="checkbox" role="switch" id="epsilonDecayToggle" checked>
+                            <label class="form-check-label" for="epsilonDecayToggle" data-i18n="learning.decay">Auto-decay ε (−0.1% per game)</label>
+                        </div>
+                    </fieldset>
+
                     <!-- Obstacles et pomme mobile -->
-                    <div class="mb-3">
-                        <label class="form-label small fw-semibold text-muted">Éléments du terrain :</label>
-                        <div class="form-check form-switch">
-                            <input class="form-check-input" type="checkbox" role="switch" id="mobileFoodToggle" checked>
-                            <label class="form-check-label" for="mobileFoodToggle">Pomme mobile et esquiveuse</label>
+                    <div class="settings-section">
+                        <div class="settings-label"><i class="bi bi-grid-3x3-gap" aria-hidden="true"></i> <span data-i18n="settings.terrain">Board</span></div>
+                        <div class="row g-2 align-items-center">
+                            <div class="col-sm-6">
+                                <div class="form-check form-switch mb-1">
+                                    <input class="form-check-input" type="checkbox" role="switch" id="mobileFoodToggle" checked>
+                                    <label class="form-check-label" for="mobileFoodToggle" data-i18n="terrain.mobileFood">Moving, evasive apple</label>
+                                </div>
+                                <div class="form-check form-switch mb-0">
+                                    <input class="form-check-input" type="checkbox" role="switch" id="obstaclesToggle" checked>
+                                    <label class="form-check-label" for="obstaclesToggle" data-i18n="terrain.obstacles">Random obstacles</label>
+                                </div>
+                            </div>
+                            <div class="col-sm-6">
+                                <div class="slider-tile">
+                                    <div class="slider-head">
+                                        <label for="obstacleCount" data-i18n="terrain.obstacleCount">Number of obstacles</label>
+                                        <span class="value-pill" id="obstacleCountValue">10</span>
+                                    </div>
+                                    <input class="form-range" type="range" id="obstacleCount" min="0" max="20" step="1" value="10">
+                                </div>
+                            </div>
                         </div>
-                        <div class="form-check form-switch mb-2">
-                            <input class="form-check-input" type="checkbox" role="switch" id="obstaclesToggle" checked>
-                            <label class="form-check-label" for="obstaclesToggle">Obstacles aléatoires</label>
-                        </div>
-                        <div class="d-flex justify-content-between align-items-center">
-                            <label class="form-label small mb-0" for="obstacleCount">Nombre d'obstacles</label>
-                            <span class="badge text-bg-secondary" id="obstacleCountValue">10</span>
-                        </div>
-                        <input class="form-range" type="range" id="obstacleCount" min="0" max="20" step="1" value="10">
                     </div>
 
                     <!-- Vitesse -->
-                    <div class="mb-3">
-                        <label class="form-label small fw-semibold text-muted">Vitesse d'observation :</label>
-                        <div class="btn-group w-100" role="group">
-                            <button class="btn btn-outline-secondary btn-speed" data-speed="slow">Lente</button>
-                            <button class="btn btn-outline-secondary btn-speed active" data-speed="normal">Normale</button>
-                            <button class="btn btn-outline-secondary btn-speed" data-speed="fast">Rapide</button>
-                            <button class="btn btn-outline-secondary btn-speed" data-speed="turbo">Turbo</button>
+                    <div class="settings-section">
+                        <div class="settings-label" id="speedLabel"><i class="bi bi-speedometer2" aria-hidden="true"></i> <span data-i18n="settings.speed">Observation speed</span></div>
+                        <div class="segmented" role="group" aria-labelledby="speedLabel">
+                            <button class="btn btn-speed" data-speed="slow"><span data-i18n="speed.slow">Slow</span></button>
+                            <button class="btn btn-speed active" data-speed="normal"><span data-i18n="speed.normal">Normal</span></button>
+                            <button class="btn btn-speed" data-speed="fast"><span data-i18n="speed.fast">Fast</span></button>
+                            <button class="btn btn-speed" data-speed="turbo"><i class="bi bi-lightning-charge-fill" aria-hidden="true"></i> <span data-i18n="speed.turbo">Turbo</span></button>
                         </div>
                     </div>
 
                     <!-- Actions Modèle & Serveur -->
-                    <div class="d-flex gap-2">
-                        <button id="btnSave" class="btn btn-outline-primary flex-fill btn-sm">
-                            <i class="bi bi-cloud-arrow-up me-1"></i> Sauvegarder l'IA
+                    <div class="settings-actions">
+                        <button id="btnSave" class="btn btn-sm btn-save flex-fill">
+                            <i class="bi bi-cloud-arrow-up me-1"></i> <span data-i18n="btn.saveModel">Save AI</span>
                         </button>
-                        <button id="btnResetModel" class="btn btn-outline-danger flex-fill btn-sm">
-                            <i class="bi bi-trash me-1"></i> Réinitialiser l'IA
+                        <button id="btnResetModel" class="btn btn-sm btn-outline-danger flex-fill">
+                            <i class="bi bi-trash me-1"></i> <span data-i18n="btn.resetModel">Reset AI</span>
                         </button>
                     </div>
                 </div>
@@ -165,19 +211,21 @@
 
         <!-- Partie basse : graphique de progression en grand, sur toute la largeur -->
         <div class="chart-card">
-            <h5 class="fw-bold mb-3"><i class="bi bi-graph-up me-1"></i> Progression de l'IA (Scores par partie)</h5>
+            <h5 class="fw-bold mb-3"><i class="bi bi-graph-up me-1"></i> <span data-i18n="chart.title">AI progress (score per game)</span></h5>
             <div class="chart-wrapper">
                 <canvas id="progressChart"></canvas>
             </div>
         </div>
     </div>
 
-    <footer class="footer">
-        Projet IA Snake • Réseau de Q-Learning
+    <footer class="footer" data-i18n="footer">
+        Snake AI Project • Q-Learning Network
     </footer>
 
     <!-- Chart.js pour le graphique temps réel -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+    <!-- Traductions EN / FR (doit être chargé avant game.js, qui utilise t()) -->
+    <script src="{{ static_v('js/i18n.js') }}"></script>
     <!-- Logique Q-Learning JS -->
     <script src="{{ static_v('js/q_learning.js') }}"></script>
     <!-- Moteur de jeu Canvas -->

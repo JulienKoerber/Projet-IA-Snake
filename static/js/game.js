@@ -89,6 +89,12 @@ const mobileFoodToggle = document.getElementById("mobileFoodToggle");
 const obstaclesToggle = document.getElementById("obstaclesToggle");
 const obstacleCountInput = document.getElementById("obstacleCount");
 const obstacleCountValue = document.getElementById("obstacleCountValue");
+const epsilonInput = document.getElementById("epsilonInput");
+const epsilonValue = document.getElementById("epsilonValue");
+const epsilonDecayToggle = document.getElementById("epsilonDecayToggle");
+const alphaInput = document.getElementById("alphaInput");
+const alphaValue = document.getElementById("alphaValue");
+const learningSettings = document.getElementById("learningSettings");
 mobileFoodToggle.checked = mobileFoodEnabled;
 obstaclesToggle.checked = obstaclesEnabled;
 obstacleCountInput.value = obstacleCount;
@@ -317,6 +323,63 @@ function draw() {
     drawSnake();
 }
 
+// --- TAILLE DU PLATEAU ---
+// Quand le jeu et les paramètres sont côte à côte, le plateau est redimensionné
+// pour que le bas de la barre de boutons du jeu soit aligné avec le bas du
+// panneau "Simulation settings" (les deux colonnes ont la même hauteur).
+const topSection = document.querySelector(".top-section");
+const gameContainer = document.querySelector(".game-container");
+const gameControls = document.querySelector(".game-controls");
+const paramsCol = document.querySelector(".params-col");
+const settingsCard = document.querySelector(".settings-card");
+const stackedLayout = window.matchMedia("(max-width: 991.98px)"); // même seuil que style.css
+const MIN_BOARD_SIZE = 240;
+
+function syncBoardSize() {
+    const root = document.documentElement;
+    if (stackedLayout.matches) {
+        // Paramètres sous le jeu : on garde la taille par défaut du CSS
+        root.style.removeProperty("--board-size");
+    } else {
+        // Largeur maximale : le plateau ne doit pas faire déborder la page
+        const gap = parseFloat(getComputedStyle(topSection).columnGap) || 0;
+        const frame = gameContainer.getBoundingClientRect().width - canvas.getBoundingClientRect().width;
+        const pageWidth = root.clientWidth - 2 * gap; // .main-wrapper : max-width = 100% - 2 × gap
+        const maxSize = pageWidth - gap - paramsCol.getBoundingClientRect().width - frame;
+
+        // Quelques passes suffisent : changer la taille peut modifier le retour
+        // à la ligne de la barre de boutons, donc la hauteur de la colonne du jeu.
+        for (let pass = 0; pass < 4; pass++) {
+            const offset = settingsCard.getBoundingClientRect().bottom - gameControls.getBoundingClientRect().bottom;
+            if (Math.abs(offset) < 0.5) break;
+            const current = canvas.getBoundingClientRect().height;
+            const size = Math.max(MIN_BOARD_SIZE, Math.min(maxSize, current + offset));
+            if (Math.abs(size - current) < 0.5) break; // bloqué par la largeur de la fenêtre
+            root.style.setProperty("--board-size", `${size}px`);
+        }
+    }
+    updateCanvasResolution();
+}
+
+// Le canvas est dessiné à la résolution réelle de l'écran (taille affichée ×
+// densité de pixels) pour rester net quelle que soit la taille du plateau.
+// Le dessin garde ses coordonnées 600 × 600 grâce à la mise à l'échelle.
+function updateCanvasResolution() {
+    const displayed = canvas.getBoundingClientRect().width;
+    const pixels = Math.round(displayed * (window.devicePixelRatio || 1));
+    if (pixels <= 0 || canvas.width === pixels) return;
+    canvas.width = pixels;
+    canvas.height = pixels;
+    const scale = pixels / CANVAS_SIZE;
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    draw();
+}
+
+// Recalcul quand la colonne des paramètres change de hauteur (polices chargées,
+// textes traduits...) ou quand la fenêtre change de taille
+new ResizeObserver(syncBoardSize).observe(paramsCol);
+window.addEventListener("resize", syncBoardSize);
+
 // --- LOGIQUE DU JEU & ÉTAPE RL ---
 function simulationStep() {
     let stateKey = null;
@@ -467,7 +530,7 @@ function initChart() {
         data: {
             datasets: [
                 {
-                    label: "Score de la partie",
+                    label: t("chart.gameScore"),
                     data: [],
                     borderColor: "#a2d149",
                     borderWidth: 1.5,
@@ -475,7 +538,7 @@ function initChart() {
                     fill: false
                 },
                 {
-                    label: "Score moyen",
+                    label: t("chart.meanScore"),
                     data: [],
                     borderColor: "#388a34",
                     borderWidth: 2.5,
@@ -495,12 +558,12 @@ function initChart() {
                 x: {
                     type: "linear",   // axe numérique : 0, 20, 40... comme matplotlib
                     min: 0,
-                    title: { display: true, text: "Nombre d'évolutions (Parties)" },
+                    title: { display: true, text: t("chart.xAxis") },
                     ticks: { precision: 0 },
                     grid: { color: "rgba(0,0,0,0.05)" }
                 },
                 y: {
-                    title: { display: true, text: "Score" },
+                    title: { display: true, text: t("chart.yAxis") },
                     beginAtZero: true,
                     suggestedMax: 200,   // l'axe démarre à 200 puis s'agrandit avec les scores
                     grid: { color: "rgba(0,0,0,0.05)" }
@@ -513,6 +576,17 @@ function initChart() {
             }
         }
     });
+}
+
+// Retraduit les légendes et les titres d'axes après un changement de langue
+function applyChartLabels() {
+    if (!chartInstance) return;
+    const [gameScoreDataset, meanScoreDataset] = chartInstance.data.datasets;
+    gameScoreDataset.label = t("chart.gameScore");
+    meanScoreDataset.label = t("chart.meanScore");
+    chartInstance.options.scales.x.title.text = t("chart.xAxis");
+    chartInstance.options.scales.y.title.text = t("chart.yAxis");
+    chartInstance.update();
 }
 
 // Arrondit un pas brut à une valeur "ronde" : 1, 2, 5, 10, 20, 50, 100...
@@ -554,25 +628,65 @@ function updateStatsDisplay() {
     elScore.textContent = score;
     elHighScore.textContent = highScore;
     elGenerations.textContent = agent.generations;
-    elEpsilon.textContent = (agent.getCurrentEpsilon() * 100).toFixed(1) + "%";
+    elEpsilon.textContent = formatEpsilon(agent.getCurrentEpsilon());
     elStatesCount.textContent = Object.keys(agent.q_table).length;
+    updateLearningControls();
+}
+
+function formatEpsilon(value) {
+    return (value * 100).toFixed(1) + "%";
+}
+
+// Curseurs epsilon / alpha : suivent les valeurs de l'agent (epsilon baisse
+// à chaque partie quand la décroissance automatique est active)
+function updateLearningControls() {
+    epsilonInput.value = agent.epsilon;
+    epsilonValue.textContent = formatEpsilon(agent.epsilon);
+    epsilonDecayToggle.checked = agent.epsilonDecay;
+    alphaInput.value = agent.alpha;
+    alphaValue.textContent = agent.alpha.toFixed(2);
+    updateRangeFill(epsilonInput);
+    updateRangeFill(alphaInput);
+}
+
+// Remplit la piste d'un curseur jusqu'à sa valeur (variable CSS --fill, voir style.css)
+function updateRangeFill(input) {
+    const min = Number(input.min);
+    const max = Number(input.max);
+    const percent = max > min ? ((Number(input.value) - min) / (max - min)) * 100 : 0;
+    input.style.setProperty("--fill", `${percent}%`);
 }
 
 // --- CONTRÔLES ET ÉVÉNEMENTS ---
+// false tant que l'application n'a pas démarré (badge "Loading...", bouton "Start")
+let hasStarted = false;
+
+// Libellés du bouton Play/Pause et du badge d'état, dans la langue courante
+function renderPlayState() {
+    if (!hasStarted) {
+        btnPlayPause.innerHTML = `<i class="bi bi-play-fill"></i> ${t("btn.start")}`;
+        elStatusBadge.textContent = t("status.loading");
+    } else if (isRunning) {
+        btnPlayPause.innerHTML = `<i class="bi bi-pause-fill"></i> ${t("btn.pause")}`;
+        btnPlayPause.className = "btn btn-warning";
+        elStatusBadge.textContent = t("status.running");
+        elStatusBadge.className = "badge bg-success";
+    } else {
+        btnPlayPause.innerHTML = `<i class="bi bi-play-fill"></i> ${t("btn.resume")}`;
+        btnPlayPause.className = "btn btn-success";
+        elStatusBadge.textContent = t("status.paused");
+        elStatusBadge.className = "badge bg-secondary";
+    }
+}
+
 function togglePlayPause() {
     isRunning = !isRunning;
+    hasStarted = true;
+    renderPlayState();
     if (isRunning) {
-        btnPlayPause.innerHTML = `<i class="bi bi-pause-fill"></i> Pause`;
-        btnPlayPause.className = "btn btn-warning";
-        elStatusBadge.textContent = "En cours";
-        elStatusBadge.className = "badge bg-success";
         scheduleNextStep();
     } else {
         clearTimeout(gameTimer);
-        btnPlayPause.innerHTML = `<i class="bi bi-play-fill"></i> Reprendre`;
-        btnPlayPause.className = "btn btn-success";
-        elStatusBadge.textContent = "En pause";
-        elStatusBadge.className = "badge bg-secondary";
     }
 }
 
@@ -594,6 +708,8 @@ function setMode(newMode) {
         b.classList.remove("active");
         if (b.dataset.mode === newMode) b.classList.add("active");
     });
+    // Les réglages d'apprentissage ne concernent que l'IA
+    learningSettings.disabled = newMode !== "ai";
     initGame();
 }
 
@@ -694,6 +810,7 @@ document.querySelectorAll(".btn-mode").forEach(b => {
 function updateTerrainControls() {
     obstacleCountInput.disabled = !obstaclesEnabled;
     obstacleCountValue.textContent = obstaclesEnabled ? obstacleCount : "0";
+    updateRangeFill(obstacleCountInput);
 }
 
 mobileFoodToggle.addEventListener("change", () => {
@@ -715,6 +832,28 @@ obstacleCountInput.addEventListener("input", () => {
 obstacleCountInput.addEventListener("change", initGame);
 updateTerrainControls();
 
+// Hyperparamètres de l'IA, appliqués immédiatement (pas besoin de relancer la partie)
+epsilonInput.addEventListener("input", () => {
+    agent.setEpsilon(Number(epsilonInput.value));
+    updateStatsDisplay();
+});
+
+alphaInput.addEventListener("input", () => {
+    agent.setAlpha(Number(alphaInput.value));
+    updateStatsDisplay();
+});
+
+epsilonDecayToggle.addEventListener("change", () => {
+    agent.epsilonDecay = epsilonDecayToggle.checked;
+});
+
+// Changement de langue (bouton de la barre de navigation, voir i18n.js)
+document.addEventListener("i18n:change", () => {
+    renderPlayState();
+    applyChartLabels();
+    syncBoardSize(); // les textes sous le plateau changent de longueur
+});
+
 // --- INTERACTIONS AVEC L'API FLASK ---
 async function saveModelToServer(showToast = true) {
     try {
@@ -725,7 +864,10 @@ async function saveModelToServer(showToast = true) {
             body: JSON.stringify(payload)
         });
         if (res.ok && showToast) {
-            alert(` Modèle sauvegardé avec succès sur le serveur !\n(${payload.generations} générations, ${Object.keys(payload.q_table).length} états)`);
+            alert(t("msg.saved", {
+                generations: payload.generations,
+                states: Object.keys(payload.q_table).length
+            }));
         }
     } catch (err) {
         console.error("Erreur lors de la sauvegarde du modèle :", err);
@@ -745,14 +887,14 @@ async function saveHighScoreToServer(scoreVal) {
 }
 
 async function resetModelOnServer() {
-    if (!confirm("Attention : Voulez-vous vraiment effacer la mémoire de l'IA et remettre les générations à zéro ?")) {
+    if (!confirm(t("msg.confirmReset"))) {
         return;
     }
     try {
         const res = await fetch("/api/model/reset", { method: "POST" });
         if (res.ok) {
             resetSession();
-            alert("Mémoire réinitialisée à zéro !");
+            alert(t("msg.resetDone"));
         }
     } catch (err) {
         console.error("Erreur réinitialisation :", err);
@@ -761,6 +903,7 @@ async function resetModelOnServer() {
 
 // --- DÉMARRAGE DE L'APPLICATION ---
 async function startApp() {
+    renderPlayState();
     initChart();
     resetSession();
     // Recharge le modèle sauvegardé sur le serveur (q_model.json) pour reprendre

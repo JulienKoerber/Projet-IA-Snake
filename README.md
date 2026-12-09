@@ -1,4 +1,4 @@
-# 🐍 Projet IA Snake - Apprentissage par Renforcement (Q-Learning)
+# Projet IA Snake - Apprentissage par Renforcement (Q-Learning)
 
 Projet d'implémentation et de visualisation d'un agent intelligent autonome jouant au jeu classique **Snake**, basé sur l'algorithme d'apprentissage par renforcement **Q-Learning** (évaluation de Bellman et politique $\varepsilon$-greedy).
 
@@ -6,7 +6,7 @@ Ce projet a été adapté pour fonctionner **aussi bien en local qu'en applicati
 
 ---
 
-## 📋 Résumé des Travaux Réalisés (Architecture Option B)
+## Résumé des Travaux Réalisés (Architecture Option B)
 
 Dans la version initiale, le jeu reposait sur les modules de bureau `turtle` (Tkinter) et `matplotlib.pyplot` en mode interactif. Ces modules sont incompatibles avec les serveurs web distants (environnements *headless* sans écran X11).
 
@@ -26,13 +26,15 @@ Pour répondre au besoin d'un déploiement HTTP sur **PythonAnywhere**, l'**Opti
    - **Graphique de progression en direct (Chart.js) :** Remplace `matplotlib` et affiche en temps réel l'évolution du score par partie ainsi que la moyenne glissante au fil des générations.
    - **Terrain configurable :** pomme mobile qui esquive le serpent et obstacles aléatoires, activables séparément depuis l'interface web. L'IA tient compte des obstacles dans ses états et ses actions sécurisées.
    - **Contrôles complets :** Modes IA ou Humain (clavier ZQSD / Flèches ou pavé tactile), vitesses Lente, Normale et Turbo (<kbd>Espace</kbd>), bouton pause (<kbd>P</kbd>), sauvegarde et réinitialisation.
+   - **Hyperparamètres réglables en direct :** curseurs pour le taux d'exploration $\varepsilon$ (0 à 100 %, avec décroissance automatique désactivable) et le taux d'apprentissage $\alpha$ (0 à 1).
+   - **Interface bilingue :** anglais par défaut, bouton de la barre de navigation pour passer en français (choix mémorisé dans le navigateur). Les traductions sont dans `static/js/i18n.js`.
 
 3. **Entraînement Intensif Headless en Python (`headless_train.py`) :**
    - Script autonome sans interface graphique permettant d'entraîner l'agent à la vitesse maximale du CPU en local pour peupler `q_model.json` avant déploiement.
 
 ---
 
-## 🧠 Modélisation de l'IA (Q-Learning)
+## Modélisation de l'IA (Q-Learning)
 
 L'agent apprend par essais-erreurs à maximiser ses récompenses cumulées.
 
@@ -68,44 +70,45 @@ $$\mathcal{A} = \{\text{"up"}, \text{"down"}, \text{"left"}, \text{"right"}\}$$
 
 ### 4. Mise à jour de Bellman
 $$Q(s, a) \leftarrow (1 - \alpha) Q(s, a) + \alpha \left[ r + \gamma \max_{a'} Q(s', a') \right]$$
-* Taux d'apprentissage ($\alpha$) = `0.1`
+* Taux d'apprentissage ($\alpha$) = `0.1` par défaut, modifiable depuis l'interface web.
 * Facteur d'actualisation ($\gamma$) = `0.9`
-* Taux d'exploration ($\varepsilon$) : Débute à `0.1` et décroît de `0.001` par génération jusqu'à un minimum de `0.01` ($\varepsilon$-greedy).
+* Taux d'exploration ($\varepsilon$) : Débute à `0.1` et décroît de `0.001` par génération jusqu'à un minimum de `0.01` ($\varepsilon$-greedy). Dans l'interface web, le curseur fixe la valeur courante de $\varepsilon$ : la décroissance repart de cette valeur, et peut être désactivée pour garder $\varepsilon$ constant (0 = exploitation pure).
 
 ---
 
-## 📁 Arborescence du Projet
+## Arborescence du Projet
 
 ```text
 Projet-IA-Snake/
 │
-├── app.py                 # Serveur web Flask (API REST & routes)
-├── wsgi.py                # Point d'entrée WSGI pour PythonAnywhere
-├── requirements.txt       # Dépendances Python (Flask, gunicorn)
+├── app.py
+├── wsgi.py
+├── requirements.txt
 │
-├── headless_train.py      # Entraîneur CPU ultra-rapide sans interface
-├── q_learning.py          # Agent Q-learning d'origine en Python
-├── snake-game.py          # Version d'origine de bureau avec Turtle
+├── headless_train.py
+├── q_learning.py
+├── snake-game.py
 │
-├── q_model.json           # Modèle sauvegardé (générations et Q-table)
-├── highscore.txt          # Persistance du meilleur score
+├── q_model.json
+├── highscore.txt
 │
 ├── static/
 │   ├── css/
-│   │   └── style.css      # Feuille de styles personnalisée et responsive
+│   │   └── style.css
 │   └── js/
-│       ├── q_learning.js  # Agent Q-learning en JavaScript (même logique)
-│       └── game.js        # Moteur de jeu Canvas, Chart.js et contrôles
+│       ├── i18n.js
+│       ├── q_learning.js
+│       └── game.js
 │
 ├── templates/
-│   └── index.html         # Page web principale (Bootstrap 5, Chart.js)
+│   └── index.html
 │
-└── README.md              # Documentation du projet
+└── README.md
 ```
 
 ---
 
-## 🚀 Utilisation en Local
+## Utilisation en Local
 
 ### 1. Installation des dépendances
 Dans un terminal ou invite de commande :
@@ -117,7 +120,7 @@ pip install -r requirements.txt
 ```bash
 python app.py
 ```
-Ouvre ensuite ton navigateur à l'adresse : **[http://127.0.0.1:5000](http://127.0.0.1:5000)**
+Ouvre ensuite ton navigateur à l'adresse : **[http://127.0.0.1:5001](http://127.0.0.1:5001)**
 
 ### 3. Entraîner l'IA rapidement en ligne de commande (optionnel)
 Pour ajouter 200 parties d'entraînement en quelques secondes :
@@ -132,11 +135,11 @@ python snake-game.py
 
 La version de bureau conserve également la pomme mobile et esquiveuse, les obstacles aléatoires et l'agent Q-Learning avec filtrage des actions dangereuses. Utilise **WASD** ou les **flèches** pour jouer en mode humain, et **Espace** pour activer/désactiver le mode Turbo de l'IA. Les options `POMME_MOBILE`, `NB_OBSTACLES`, `ACTIVER_IA` et `RESET_IA` se règlent en haut de `snake-game.py`. Par défaut, `RESET_IA` est désactivé afin de conserver le modèle entraîné ; active-le seulement pour repartir de zéro.
 
-Dans la version web, les options **Pomme mobile et esquiveuse** et **Obstacles aléatoires** se règlent dans le panneau « Éléments du terrain ». Le curseur permet de choisir de 0 à 20 obstacles.
+Dans la version web, les options **Pomme mobile et esquiveuse** et **Obstacles aléatoires** se règlent dans la section « Board » (« Terrain » en français) du panneau de paramètres. Le curseur permet de choisir de 0 à 20 obstacles.
 
 ---
 
-## 🌐 Déploiement sur PythonAnywhere (Étape par Étape)
+## Déploiement sur PythonAnywhere (Étape par Étape)
 
 Le projet a été spécialement configuré pour être mis en ligne sur **[PythonAnywhere](https://www.pythonanywhere.com/)** en quelques minutes.
 
@@ -152,12 +155,13 @@ Le projet a été spécialement configuré pour être mis en ligne sur **[Python
    cd Projet-IA-Snake
    ```
 
-### Étape 3 : Créer un environnement virtuel
+### Étape 3 : Créer un environnement virtuel et installer Flask
 Dans la console Bash PythonAnywhere :
 ```bash
 mkvirtualenv --python=python3.10 snake-env
-pip install -r requirements.txt
+pip install flask
 ```
+La version web n'a besoin que de Flask : `matplotlib` (dans `requirements.txt`) ne sert qu'à la version Turtle. Si tu rouvres une console plus tard, réactive l'environnement avec `workon snake-env` avant d'utiliser `pip`.
 
 ### Étape 4 : Configurer l'application Web
 1. Rends-toi dans l'onglet **Web** du tableau de bord PythonAnywhere.
@@ -171,12 +175,10 @@ pip install -r requirements.txt
    import sys
    import os
 
-   # Chemin absolu vers ton projet
    project_home = '/home/<ton-nom-d-utilisateur>/Projet-IA-Snake'
    if project_home not in sys.path:
        sys.path.insert(0, project_home)
 
-   # Import de l'application Flask
    from app import app as application
    ```
 3. Sauvegarde le fichier en haut à droite.
@@ -191,4 +193,4 @@ pip install -r requirements.txt
 ### Étape 7 : Recharger l'application
 Clique sur le gros bouton vert **"Reload <ton-nom-d-utilisateur>.pythonanywhere.com"** !
 
-Ton projet est maintenant accessible en ligne 24h/24 par tout le monde ! 🎉
+Ton projet est maintenant accessible en ligne 24h/24 par tout le monde !

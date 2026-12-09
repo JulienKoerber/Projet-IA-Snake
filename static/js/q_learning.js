@@ -3,10 +3,15 @@
  * Implémente exactement les mêmes règles d'états (11 critères), d'actions
  * et d'apprentissage par équation de Bellman que la version Python (q_learning.py).
  */
+const EPSILON_MIN = 0.01;     // Plancher de la décroissance automatique
+const EPSILON_DECAY = 0.001;  // Baisse d'epsilon à chaque partie terminée
+
 class QLearningAgent {
     constructor() {
-        this.epsilon = 0.1;   // Taux d'exploration initial
-        this.alpha = 0.1;     // Taux d'apprentissage
+        this.epsilonStart = 0.1;  // Valeur de départ d'epsilon (réglable depuis l'interface)
+        this.epsilon = this.epsilonStart; // Taux d'exploration courant
+        this.epsilonDecay = true; // Décroissance automatique d'epsilon à chaque partie
+        this.alpha = 0.1;     // Taux d'apprentissage (réglable depuis l'interface)
         this.gamma = 0.9;     // Facteur d'actualisation (importance du futur)
         this.q_table = {};
         this.generations = 0;
@@ -15,11 +20,40 @@ class QLearningAgent {
 
     /**
      * Charge une table Q et un nombre de générations reçus de l'API Flask.
+     * Avec la décroissance active, epsilon reprend la valeur qu'il aurait après
+     * ces générations (un modèle déjà entraîné explore donc peu).
      */
     loadModel(data) {
         if (!data) return;
         this.generations = data.generations || 0;
         this.q_table = data.q_table || {};
+        if (this.epsilonDecay) {
+            const floor = Math.min(EPSILON_MIN, this.epsilonStart);
+            this.epsilon = Math.max(floor, this.epsilonStart - this.generations * EPSILON_DECAY);
+        }
+    }
+
+    /**
+     * Fixe le taux d'exploration (0 à 1). La décroissance repart de cette valeur,
+     * qui sert aussi de point de départ après une réinitialisation de l'IA.
+     */
+    setEpsilon(value) {
+        this.epsilonStart = Math.min(1, Math.max(0, value));
+        this.epsilon = this.epsilonStart;
+    }
+
+    /** Fixe le taux d'apprentissage alpha (0 à 1). */
+    setAlpha(value) {
+        this.alpha = Math.min(1, Math.max(0, value));
+    }
+
+    /**
+     * Baisse epsilon de EPSILON_DECAY, sans descendre sous EPSILON_MIN
+     * (ni sous la valeur choisie si elle est déjà plus basse, ex. 0).
+     */
+    decayEpsilon() {
+        const floor = Math.min(EPSILON_MIN, this.epsilon);
+        this.epsilon = Math.max(floor, this.epsilon - EPSILON_DECAY);
     }
 
     /**
@@ -38,14 +72,15 @@ class QLearningAgent {
     reset() {
         this.q_table = {};
         this.generations = 0;
+        this.epsilon = this.epsilonStart;
     }
 
     /**
-     * Calcule le taux d'exploration dynamique.
-     * Diminue au fur et à mesure des générations (parties).
+     * Taux d'exploration courant. Il diminue à chaque partie si la
+     * décroissance automatique est active (voir decayEpsilon).
      */
     getCurrentEpsilon() {
-        return Math.max(0.01, this.epsilon - (this.generations * 0.001));
+        return this.epsilon;
     }
 
     /**
@@ -267,6 +302,9 @@ class QLearningAgent {
 
         if (gameOver) {
             this.generations += 1;
+            if (this.epsilonDecay) {
+                this.decayEpsilon();
+            }
         }
     }
 }
