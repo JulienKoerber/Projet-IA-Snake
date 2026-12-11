@@ -7,7 +7,7 @@
 const I18N = {
     en: {
         "page.title": "Snake AI",
-        "brand": "Snake AI",
+        "brand": "Snake AI - Grégory Runser - Marius Keltz - Julien Koerber",
         "nav.project": "ENSISA - AI Project",
         "lang.switch": "Français",
         "lang.switchTitle": "Passer en français",
@@ -64,7 +64,7 @@ const I18N = {
     },
     fr: {
         "page.title": "Snake IA",
-        "brand": "Snake IA",
+        "brand": "Snake IA - Grégory Runser - Marius Keltz - Julien Koerber",
         "nav.project": "ENSISA - Projet IA",
         "lang.switch": "English",
         "lang.switchTitle": "Switch to English",
